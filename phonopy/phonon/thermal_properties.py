@@ -404,7 +404,19 @@ class ThermalProperties(ThermalPropertiesBase):
             self._zero_point_energy = 0.0
         else:
             for freqs, w in zip(self._frequencies, self._weights, strict=True):
-                positive_fs = np.extract(freqs > 0.0, freqs)
+                # NOTE: Filter on self._cutoff_frequency (not 0.0) so the stored
+                # zero-point energy excludes the same sub-cutoff/imaginary modes
+                # that run_free_energy/entropy/heat_capacity and the C/Rust
+                # thermal_properties kernels exclude (see _calculate_thermal_property
+                # and c/phonopy.c which both use `freqs > cutoff_frequency`).
+                # At the default cutoff (0.0) this is identical to the old
+                # `freqs > 0.0`. With a user-set nonzero cutoff_frequency the old
+                # code double-counted: ZPE of positive sub-cutoff modes was added
+                # to F(T) (thermal_properties line that does props + ZPE) while the
+                # thermal part dropped those same modes, making the reported ZPE
+                # inconsistent with run_free_energy(0). cutoff_frequency is stored
+                # in eV here, as are the frequencies.
+                positive_fs = np.extract(freqs > self._cutoff_frequency, freqs)
                 zp_energy += np.sum(positive_fs) * w / 2
             self._zero_point_energy = (
                 zp_energy / np.sum(self._weights) * get_physical_units().EvTokJmol
